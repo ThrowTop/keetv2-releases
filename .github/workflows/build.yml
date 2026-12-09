@@ -5,14 +5,15 @@ name: Build
 # dev.ps1 name them), so keetv2 needs no CI-specific changes. The build log stays on the runner;
 # only dev.ps1's one-line results (and its first error lines on failure) reach this public log.
 #
-# Since 1.0.0 the app is keetv2's desktop_aui/ on AppleUIKit (Clang, no Qt). Releases before 1.0.0
-# were keetv2's desktop/ on MacUIKit (Qt); installed copies of those update to 1.0.0 and later
-# (same package id).
+# Since 1.0.0 the app is keetv2's desktop_aui/ on AppleUIKit (Clang, no Qt). Since 1.1.1 it is
+# packaged with Inno Setup (keetv2's docs/design/updates.md): the release carries
+# keetv2-<version>-Setup.exe, which installed copies download and run to update. 1.0.x installs were
+# Velopack's and do not update to it.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version (x.y.z); empty is the last release plus one patch
+        description: Version (x.y.z); empty is keetv2's development version (desktop_aui/CMakeLists.txt)
         required: false
       keetv2_ref:
         description: keetv2 commit or branch
@@ -28,14 +29,17 @@ on:
 permissions:
   contents: write
 
-# One release at a time: each picks its version and delta base from the newest published release,
-# so two at once would build the same version. A second dispatch waits for the first to finish.
+# One release at a time: each checks its version against the newest published release, so two at
+# once could build the same version. A second dispatch waits for the first to finish.
 concurrency:
   group: release
   cancel-in-progress: false
 
 env:
   LLVM_VERSION: 22.1.8
+  INNO_VERSION: 7.1.1
+  # SHA-256 of innosetup-7.1.1-x64.exe (jrsoftware/issrc release is-7_1_1).
+  INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
 
 jobs:
   # keetv2's slim LGPL FFmpeg (desktop/tools/ffmpeg/build.sh) in BtbN's build image, as keetv2's
@@ -178,32 +182,53 @@ jobs:
         with:
           node-version: 24
 
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
+      # Inno Setup 7, the 64-bit edition, for the current user: dev.ps1 finds ISCC.exe in
+      # %LOCALAPPDATA%\Programs\Inno Setup 7. Not the runner image's (it has no Inno 7).
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'is-' + ($env:INNO_VERSION -replace '\.', '_')
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_VERSION-x64.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_VERSION-x64.exe" -OutFile $installer
+          $hash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant()
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup installer hash $hash is not the pinned one." }
+          $process = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/SP-' -Wait -PassThru
+          if ($process.ExitCode) { throw "Installing Inno Setup failed ($($process.ExitCode))." }
+          $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe is not at $iscc." }
+          Write-Host "Inno Setup $env:INNO_VERSION at $iscc"
 
       - name: Worker dependencies
         working-directory: C:\custom\code\keetv2\worker
         run: npm ci --no-audit --no-fund
 
-      # The newest published release: its full package is the base of this one's delta, and its
-      # releases.win.json the feed this one extends. None yet: no delta.
-      - name: Previous release
+      # The version: the one given, or keetv2's development version. It must be above the newest
+      # published release, or installed copies would never update to it.
+      - name: Version
         shell: pwsh
-        working-directory: C:\custom\code\keetv2\desktop
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          dotnet tool restore | Out-Null
-          dotnet vpk download github --repoUrl '${{ github.server_url }}/${{ github.repository }}' --outputDir ..\desktop_aui\dist\releases
-          if ($LASTEXITCODE) {
-            # Only "there is no release yet" may go on (the first release, with no delta). Any other
-            # failure would build the wrong version, or one installed copies cannot update to.
-            gh api 'repos/${{ github.repository }}/releases/latest' --silent 2>$null
-            if (-not $LASTEXITCODE) { throw 'Downloading the previous release failed.' }
-            Write-Host 'No previous release.'
-            $global:LASTEXITCODE = 0
+          $ErrorActionPreference = 'Stop'
+          $version = "$env:VERSION_INPUT".Trim()
+          if (-not $version) {
+            $cmake = Get-Content -Raw C:\custom\code\keetv2\desktop_aui\CMakeLists.txt
+            if ($cmake -notmatch 'set\(KEETV2_VERSION "(\d+\.\d+\.\d+)"\)') { throw 'No development version in desktop_aui/CMakeLists.txt.' }
+            $version = $Matches[1]
           }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'version must be x.y.z.' }
+          $latest = gh api 'repos/${{ github.repository }}/releases/latest' --jq .tag_name 2>$null
+          $global:LASTEXITCODE = 0
+          if ("$latest" -match '^v?(\d+\.\d+\.\d+)$' -and [version]$version -le [version]$Matches[1]) {
+            throw "Version $version is not above the newest published release $latest."
+          }
+          gh release view "v$version" --repo '${{ github.repository }}' --json tagName 2>$null | Out-Null
+          if (-not $LASTEXITCODE) { throw "Release v$version already exists (perhaps as a draft)." }
+          $global:LASTEXITCODE = 0
+          Write-Host "Version $version (newest published: $latest)"
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       # The commit subjects since the newest published release, whose notes end in a hidden line
       # naming the commits it was built from. These subjects become public. A source the previous
@@ -237,32 +262,27 @@ jobs:
       # worker) before packing it.
       - name: Build and package
         shell: pwsh
-        env:
-          VERSION_INPUT: ${{ inputs.version }}
-        # dev.ps1 picks the version when none is given: the downloaded release's plus one patch.
         run: |
-          if ($env:VERSION_INPUT -and $env:VERSION_INPUT -notmatch '^\d+\.\d+\.\d+$') { throw 'version must be x.y.z.' }
-          & C:\custom\code\keetv2\desktop_aui\dev.ps1 -Task package -Version $env:VERSION_INPUT -ReleaseNotes $env:RELEASE_NOTES `
+          & C:\custom\code\keetv2\desktop_aui\dev.ps1 -Task package -Version $env:VERSION -ReleaseNotes $env:RELEASE_NOTES `
             -CMakeArgument @('-DKEETV2_AUI_TESTS=OFF',
               '-DAUI_SF_SYMBOLS_EXPORT=C:/custom/code/macos27-research/sf-symbols/public-attributes-v2.jsonl.gz')
           if ($LASTEXITCODE) { throw 'Packaging failed.' }
-          $built = Get-ChildItem C:\custom\code\keetv2\desktop_aui\dist\releases -Filter 'keetv2-desktop-*-full.nupkg' |
-            ForEach-Object { if ($_.Name -match '-(\d+\.\d+\.\d+)-full\.nupkg$') { [version]$Matches[1] } } |
-            Sort-Object -Descending | Select-Object -First 1
-          "VERSION=$built" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          foreach ($file in "keetv2-$env:VERSION-Setup.exe", "keetv2-$env:VERSION-portable.zip") {
+            if (-not (Test-Path (Join-Path C:\custom\code\keetv2\desktop_aui\dist $file))) { throw "Packaging made no $file." }
+          }
 
-      # Installed copies update from published releases only; a draft waits for the owner.
+      # Installed copies update from published releases only; a draft waits for the owner. The
+      # updater looks for the asset keetv2-<version>-Setup.exe in the release tagged v<version>.
       - name: Release
         shell: pwsh
-        working-directory: C:\custom\code\keetv2\desktop
+        working-directory: C:\custom\code\keetv2\desktop_aui\dist
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ inputs.publish }}
         run: |
-          $publish = @(if ($env:PUBLISH -eq 'true') { '--publish' })
-          dotnet vpk upload github --repoUrl '${{ github.server_url }}/${{ github.repository }}' `
-            --token '${{ github.token }}' --outputDir ..\desktop_aui\dist\releases --tag "v$env:VERSION" `
-            --releaseName "keetv2 $env:VERSION" --targetCommitish '${{ github.sha }}' @publish
-          if ($LASTEXITCODE) { throw 'vpk upload failed.' }
-          gh release edit "v$env:VERSION" --repo '${{ github.repository }}' --notes-file $env:RELEASE_NOTES
+          $state = @(if ($env:PUBLISH -eq 'true') { '--latest' } else { '--draft' })
+          gh release create "v$env:VERSION" "keetv2-$env:VERSION-Setup.exe" "keetv2-$env:VERSION-portable.zip" `
+            --repo '${{ github.repository }}' --title "keetv2 $env:VERSION" --target '${{ github.sha }}' `
+            --notes-file $env:RELEASE_NOTES @state
+          if ($LASTEXITCODE) { throw 'Creating the release failed.' }
           Get-Content $env:RELEASE_NOTES
