@@ -232,9 +232,10 @@ jobs:
           Write-Host "Version $version (newest published: $latest)"
           "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      # The commit subjects since the newest published release, whose notes end in a hidden line
-      # naming the commits it was built from. These subjects become public. A source the previous
-      # release does not name (AppleUIKit before 1.0.0) lists nothing.
+      # The download links first (GitHub lists a release's assets below its notes), then the commit
+      # subjects since the newest published release, each source folded in a <details> block, and a
+      # hidden line naming the commits this one is built from, which the next release reads. These
+      # subjects become public. A source the previous release does not name lists nothing.
       - name: Release notes
         shell: pwsh
         env:
@@ -243,6 +244,9 @@ jobs:
           $previous = gh api 'repos/${{ github.repository }}/releases/latest' --jq .body 2>$null
           $global:LASTEXITCODE = 0
           $lines = [System.Collections.Generic.List[string]]::new()
+          $download = '${{ github.server_url }}/${{ github.repository }}/releases/download/v' + $env:VERSION
+          $lines.Add("**Download:** [keetv2-$env:VERSION-Setup.exe]($download/keetv2-$env:VERSION-Setup.exe) (installs, and keeps itself up to date) · [portable zip]($download/keetv2-$env:VERSION-portable.zip)")
+          $lines.Add('')
           $built = @()
           foreach ($source in @(@{ Name = 'keetv2'; Path = 'C:\custom\code\keetv2' }, @{ Name = 'AppleUIKit'; Path = 'C:\custom\code\AppleUIKit' })) {
             $head = git -C $source.Path rev-parse HEAD
@@ -252,9 +256,12 @@ jobs:
             git -C $source.Path merge-base --is-ancestor $since $head 2>$null
             if ($LASTEXITCODE) { $global:LASTEXITCODE = 0; continue }
             $subjects = @(git -C $source.Path log --no-merges --format='- %s' "$since..$head")
-            if ($subjects) { $lines.Add("## $($source.Name)"); $lines.Add(''); $lines.AddRange([string[]]$subjects); $lines.Add('') }
+            if ($subjects) {
+              $lines.Add("<details><summary>$($source.Name): $($subjects.Count) changes</summary>"); $lines.Add('')
+              $lines.AddRange([string[]]$subjects); $lines.Add(''); $lines.Add('</details>'); $lines.Add('')
+            }
           }
-          if (-not $lines.Count) { $lines.Add('No changes listed.'); $lines.Add('') }
+          if ($lines.Count -eq 2) { $lines.Add('No changes listed.'); $lines.Add('') }
           $lines.Add("<!-- built from $($built -join ', ') -->")
           $notes = Join-Path $env:RUNNER_TEMP 'release-notes.md'
           [IO.File]::WriteAllLines($notes, $lines)
