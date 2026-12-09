@@ -245,7 +245,7 @@ jobs:
           $global:LASTEXITCODE = 0
           $lines = [System.Collections.Generic.List[string]]::new()
           $download = '${{ github.server_url }}/${{ github.repository }}/releases/download/v' + $env:VERSION
-          $lines.Add("**Download:** [keetv2-$env:VERSION-Setup.exe]($download/keetv2-$env:VERSION-Setup.exe) (installs, and keeps itself up to date) · [portable zip]($download/keetv2-$env:VERSION-portable.zip)")
+          $lines.Add("**Download:** [keetv2-$env:VERSION-Setup.exe]($download/keetv2-$env:VERSION-Setup.exe) (installs, and keeps itself up to date) | [portable zip]($download/keetv2-$env:VERSION-portable.zip)")
           $lines.Add('')
           $built = @()
           foreach ($source in @(@{ Name = 'keetv2'; Path = 'C:\custom\code\keetv2' }, @{ Name = 'AppleUIKit'; Path = 'C:\custom\code\AppleUIKit' })) {
