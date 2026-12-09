@@ -182,8 +182,9 @@ jobs:
         with:
           node-version: 24
 
-      # Inno Setup 7, the 64-bit edition, for the current user: dev.ps1 finds ISCC.exe in
-      # %LOCALAPPDATA%\Programs\Inno Setup 7. Not the runner image's (it has no Inno 7).
+      # Inno Setup 7, the 64-bit edition, for the current user, first on PATH: the runner image has
+      # Inno Setup 6 on PATH, which dev.ps1 would otherwise find first and which cannot compile
+      # keetv2.iss.
       - name: Inno Setup
         shell: pwsh
         run: |
@@ -197,6 +198,7 @@ jobs:
           if ($process.ExitCode) { throw "Installing Inno Setup failed ($($process.ExitCode))." }
           $iscc = Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'
           if (-not (Test-Path $iscc)) { throw "ISCC.exe is not at $iscc." }
+          Split-Path $iscc | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           Write-Host "Inno Setup $env:INNO_VERSION at $iscc"
 
       - name: Worker dependencies
@@ -263,6 +265,8 @@ jobs:
       - name: Build and package
         shell: pwsh
         run: |
+          $iscc = (Get-Command ISCC.exe).Source
+          if ($iscc -notlike '*Inno Setup 7*') { throw "ISCC.exe on PATH is $iscc, not Inno Setup 7." }
           & C:\custom\code\keetv2\desktop_aui\dev.ps1 -Task package -Version $env:VERSION -ReleaseNotes $env:RELEASE_NOTES `
             -CMakeArgument @('-DKEETV2_AUI_TESTS=OFF',
               '-DAUI_SF_SYMBOLS_EXPORT=C:/custom/code/macos27-research/sf-symbols/public-attributes-v2.jsonl.gz')
