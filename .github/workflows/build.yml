@@ -29,6 +29,9 @@ on:
 permissions:
   contents: write
 
+# Every action is pinned to a commit (the tag in a comment): a tag can be moved to other code, which
+# would then run with the deploy keys and a token that can replace release assets. Bump a pin by hand.
+
 # One release at a time: each checks its version against the newest published release, so two at
 # once could build the same version. A second dispatch waits for the first to finish.
 concurrency:
@@ -76,7 +79,7 @@ jobs:
           echo "SCRIPT_HASH=$(sha256sum "$RUNNER_TEMP/ffmpeg-build.sh" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "IMAGE_DIGEST=${FFMPEG_IMAGE##*@sha256:}" >> "$GITHUB_ENV"
       - id: cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ffmpeg-keetv2
           key: ffmpeg-keetv2-${{ env.FFMPEG_TAG }}-${{ env.IMAGE_DIGEST }}-${{ env.SCRIPT_HASH }}
@@ -88,7 +91,7 @@ jobs:
             bash /script/ffmpeg-build.sh "$FFMPEG_TAG" /work/ffmpeg-keetv2 > "$RUNNER_TEMP/ffmpeg.log" 2>&1 \
             || { tail -n 40 "$RUNNER_TEMP/ffmpeg.log"; exit 1; }
           sudo chown -R "$(id -u):$(id -g)" ffmpeg-keetv2
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ffmpeg-keetv2
           path: ffmpeg-keetv2
@@ -138,14 +141,14 @@ jobs:
           Get-Source ThrowTop/AppleUIKit $env:APPLEUIKIT_KEY $env:APPLEUIKIT_REF 'C:\custom\code\AppleUIKit' @()
           Get-Source ThrowTop/keetv2-build-inputs $env:INPUTS_KEY main 'C:\custom\code\macos27-research' @('--depth=1') -Lfs
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ffmpeg-keetv2
           path: C:\custom\code\keetv2\desktop_aui\deps\ffmpeg-keetv2-n9.0.2
 
       # AppleUIKit is Clang-only; the presets name clang/clang++ and LLD. The owner's version.
       - id: llvm-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: C:\LLVM
           key: llvm-${{ env.LLVM_VERSION }}-win64
@@ -161,24 +164,25 @@ jobs:
           'C:\LLVM\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           & C:\LLVM\bin\clang++.exe --version | Select-Object -First 1
 
-      - uses: jwlawson/actions-setup-cmake@v2
-        with:
-          cmake-version: 4.4.x
-
       # AppleUIKit's SF Symbols catalog is made by a Python script at build time.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: 3.11
 
-      # Ninja from PyPI (the wheel is the official binary): seanmiddleditch/gha-setup-ninja runs on
-      # Node 20, which GitHub is retiring.
-      - name: Ninja
+      # CMake and Ninja from PyPI (the wheels are the official binaries), ahead of the runner's own
+      # CMake on PATH: no third-party setup actions (a moved tag would run new code beside the
+      # deploy keys), and gha-setup-ninja ran on Node 20, which GitHub is retiring.
+      - name: CMake and Ninja
         shell: pwsh
         run: |
-          python -m pip install --disable-pip-version-check ninja
+          python -m pip install --disable-pip-version-check cmake==4.4.5 ninja
+          if ($LASTEXITCODE) { throw 'Installing CMake and Ninja failed.' }
+          $cmake = (Get-Command cmake).Source
+          if ((& cmake --version | Select-Object -First 1) -notmatch ' 4\.4\.') { throw "cmake on PATH is $cmake, not 4.4." }
+          & cmake --version | Select-Object -First 1
           ninja --version
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
