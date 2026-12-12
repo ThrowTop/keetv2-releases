@@ -296,7 +296,10 @@ jobs:
           PUBLISH: ${{ inputs.publish }}
         run: |
           $state = @(if ($env:PUBLISH -eq 'true') { '--latest' } else { '--draft' })
-          gh release create "v$env:VERSION" "keetv2-$env:VERSION-Setup.exe" "keetv2-$env:VERSION-portable.zip" `
+          # Preserve the matching linker PDB on the tag for crash dumps, outside both packages.
+          $symbols = '..\build\release\keetv2-aui.pdb'
+          if (-not (Test-Path -LiteralPath $symbols -PathType Leaf)) { throw "Missing $symbols." }
+          gh release create "v$env:VERSION" "keetv2-$env:VERSION-Setup.exe" "keetv2-$env:VERSION-portable.zip" $symbols `
             --repo '${{ github.repository }}' --title "keetv2 $env:VERSION" --target '${{ github.sha }}' `
             --notes-file $env:RELEASE_NOTES @state
           if ($LASTEXITCODE) { throw 'Creating the release failed.' }
