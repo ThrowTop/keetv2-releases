@@ -27,13 +27,13 @@ No servers. No Electron. No slop.
 <tr>
 <td width="50%" valign="top">
 
-### ⚡ Low latency voice
+### Low latency voice
 In our tests keetv2 arrives **256 ms ahead of Discord** and **90 ms ahead of TeamSpeak 3** on the same sound.
 
 </td>
 <td width="50%" valign="top">
 
-### 🔒 No servers
+### No servers
 Peers connect directly and every connection is encrypted. Your account lives on your devices.
 
 </td>
@@ -41,13 +41,13 @@ Peers connect directly and every connection is encrypted. Your account lives on 
 <tr>
 <td valign="top">
 
-### 🖥️ Native
+### Native
 C++ with its own retained UI framework on Direct3D 11. No Qt, not Electron slop.
 
 </td>
 <td valign="top">
 
-### 🎮 Screen sharing on your GPU
+### Screen sharing on your GPU
 NVENC, AMF or Quick Sync, H.264, HEVC or AV1, up to 120 fps.
 
 </td>
@@ -55,13 +55,13 @@ NVENC, AMF or Quick Sync, H.264, HEVC or AV1, up to 120 fps.
 <tr>
 <td valign="top">
 
-### 📁 Infinite file sharing
+### Infinite file sharing
 Send an 18 GB file of clips. There is no size limit and nothing gets uploaded to anyone's cloud.
 
 </td>
 <td valign="top">
 
-### 🎛️ Everything is a setting
+### Everything is a setting
 Codec, bitrate, noise suppression, encoder, latency. (Including some you probably shouldn't touch unless you know what you are doing.)
 
 </td>
@@ -78,23 +78,10 @@ processes.
 
 ## Familiar
 
-Laid out like Discord, looks like a Mac app. Dark or light, your call.
+Laid out like Discord, looks like a Mac app. Dark or light, your call. And for people who like
+settings:
 
-<img src="screenshots/chat.png" alt="A group chat with an 18 GB file downloading">
-
-<details>
-<summary><b>☀️ Light mode</b></summary>
-<br>
-<img src="screenshots/chat-light.png" alt="The same chat in light mode">
-</details>
-
-## Settings for people who like settings
-
-| | |
-|---|---|
-| ![Voice processing settings](screenshots/voice-processing.png) | ![Screen sharing settings](screenshots/screen-sharing.png) |
-
-<img src="screenshots/voice-devices.png" alt="Voice input and output settings">
+<img src="screenshots/voice-devices.png" alt="Voice and audio settings">
 
 ## Install
 
