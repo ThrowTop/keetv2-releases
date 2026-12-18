@@ -5,7 +5,7 @@ name: Build
 # dev.ps1 name them), so keetv2 needs no CI-specific changes. The build log stays on the runner;
 # only dev.ps1's one-line results (and its first error lines on failure) reach this public log.
 #
-# Since 1.0.0 the app is keetv2's desktop_aui/ on AppleUIKit (Clang, no Qt). Since 1.1.1 it is
+# Since 1.0.0 the app is keetv2's desktop/ on AppleUIKit (Clang, no Qt). Since 1.1.1 it is
 # packaged with Inno Setup (keetv2's docs/design/updates.md): the release carries
 # keetv2-<version>-Setup.exe, which installed copies download and run to update. 1.0.x installs were
 # Velopack's and do not update to it.
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version (x.y.z); empty is keetv2's development version (desktop_aui/CMakeLists.txt)
+        description: Version (x.y.z); empty is keetv2's development version (desktop/CMakeLists.txt)
         required: false
       keetv2_ref:
         description: keetv2 commit or branch
@@ -144,7 +144,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ffmpeg-keetv2
-          path: C:\custom\code\keetv2\desktop_aui\deps\ffmpeg-keetv2-n9.0.2
+          path: C:\custom\code\keetv2\desktop\deps\ffmpeg-keetv2-n9.0.2
 
       # AppleUIKit is Clang-only; the presets name clang/clang++ and LLD. The owner's version.
       - id: llvm-cache
@@ -220,8 +220,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $version = "$env:VERSION_INPUT".Trim()
           if (-not $version) {
-            $cmake = Get-Content -Raw C:\custom\code\keetv2\desktop_aui\CMakeLists.txt
-            if ($cmake -notmatch 'set\(KEETV2_VERSION "(\d+\.\d+\.\d+)"\)') { throw 'No development version in desktop_aui/CMakeLists.txt.' }
+            $cmake = Get-Content -Raw C:\custom\code\keetv2\desktop\CMakeLists.txt
+            if ($cmake -notmatch 'set\(KEETV2_VERSION "(\d+\.\d+\.\d+)"\)') { throw 'No development version in desktop/CMakeLists.txt.' }
             $version = $Matches[1]
           }
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'version must be x.y.z.' }
@@ -278,19 +278,19 @@ jobs:
         run: |
           $iscc = (Get-Command ISCC.exe).Source
           if ($iscc -notlike '*Inno Setup 7*') { throw "ISCC.exe on PATH is $iscc, not Inno Setup 7." }
-          & C:\custom\code\keetv2\desktop_aui\dev.ps1 -Task package -Version $env:VERSION -ReleaseNotes $env:RELEASE_NOTES `
+          & C:\custom\code\keetv2\desktop\dev.ps1 -Task package -Version $env:VERSION -ReleaseNotes $env:RELEASE_NOTES `
             -CMakeArgument @('-DKEETV2_AUI_TESTS=OFF',
               '-DAUI_SF_SYMBOLS_EXPORT=C:/custom/code/macos27-research/sf-symbols/public-attributes-v2.jsonl.gz')
           if ($LASTEXITCODE) { throw 'Packaging failed.' }
           foreach ($file in "keetv2-$env:VERSION-Setup.exe", "keetv2-$env:VERSION-portable.zip") {
-            if (-not (Test-Path (Join-Path C:\custom\code\keetv2\desktop_aui\dist $file))) { throw "Packaging made no $file." }
+            if (-not (Test-Path (Join-Path C:\custom\code\keetv2\desktop\dist $file))) { throw "Packaging made no $file." }
           }
 
       # Installed copies update from published releases only; a draft waits for the owner. The
       # updater looks for the asset keetv2-<version>-Setup.exe in the release tagged v<version>.
       - name: Release
         shell: pwsh
-        working-directory: C:\custom\code\keetv2\desktop_aui\dist
+        working-directory: C:\custom\code\keetv2\desktop\dist
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ inputs.publish }}
